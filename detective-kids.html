@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Маленький сыщик</title>
+<style>
+:root{--bg:#fff4d6;--card:#ffffff;--ink:#3b2f2f;--accent:#7c4dff;--ok:#43a047;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#2a2540;--card:#3a3458;--ink:#fff4d6}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:"Comic Sans MS","Trebuchet MS",sans-serif;-webkit-user-select:none;user-select:none}
+#app{max-width:900px;margin:0 auto;padding:12px;min-height:100%;display:flex;flex-direction:column;align-items:center;gap:12px}
+#bar{display:flex;gap:8px;align-items:center;justify-content:center;font-size:2rem}
+.dot{opacity:.35;filter:grayscale(1)}.dot.on{opacity:1;filter:none}
+.card{background:var(--card);border-radius:24px;padding:16px;width:100%;box-shadow:0 4px 0 rgba(0,0,0,.15);text-align:center}
+.big{font-size:clamp(3rem,14vw,6rem);line-height:1.1}
+.btn{font-size:clamp(2rem,9vw,3.5rem);border:0;border-radius:24px;background:var(--accent);color:#fff;padding:10px 28px;cursor:pointer;box-shadow:0 5px 0 rgba(0,0,0,.25)}
+.btn:active{transform:translateY(3px)}
+.row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center}
+.opt{font-size:clamp(3rem,15vw,5.5rem);background:var(--card);border:4px solid #ddd;border-radius:24px;padding:8px 16px;cursor:pointer;min-width:90px}
+.opt.sel{border-color:var(--accent);transform:scale(1.08)}
+.opt.done{opacity:.35;pointer-events:none;border-color:var(--ok)}
+.shadow{filter:brightness(0) opacity(.75)}
+.shake{animation:sh .4s}
+@keyframes sh{25%{transform:translateX(-10px)}75%{transform:translateX(10px)}}
+.say{position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top,0px));font-size:2rem;background:var(--card);border:0;border-radius:50%;width:56px;height:56px;box-shadow:0 3px 0 rgba(0,0,0,.2);cursor:pointer}
+.sus{position:relative;display:inline-block;width:1.3em;height:1.3em}
+.sus .face{position:absolute;inset:0;text-align:center}
+.sus .hat{position:absolute;left:0;right:0;top:-.5em;font-size:.7em;text-align:center}
+.sus .gl{position:absolute;left:0;right:0;top:.38em;font-size:.6em;text-align:center}
+.clue{font-size:clamp(2.5rem,12vw,4.5rem)}
+.no{position:relative;display:inline-block}
+.no::after{content:"🚫";position:absolute;left:0;right:0;top:0;opacity:.85}
+.circ{display:inline-block;width:clamp(44px,13vw,72px);height:clamp(44px,13vw,72px);border-radius:50%;border:4px solid rgba(0,0,0,.25);vertical-align:middle}
+.slot{background:#eee;cursor:pointer}.slot.act{border-color:var(--accent);box-shadow:0 0 0 5px rgba(124,77,255,.35)}
+.cl{display:inline-block;margin:6px 10px;text-align:center}
+.cl .m{font-size:clamp(1.4rem,6vw,2.2rem);line-height:1}
+.mz{display:grid;gap:4px;justify-content:center;margin:6px auto}
+.mc{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:clamp(1.6rem,7vw,2.8rem);background:#cfe8c0;border-radius:10px;cursor:pointer}
+.mc.w{background:#7cb36a;cursor:default}
+.legend{font-size:clamp(1.2rem,5vw,1.8rem)}
+#win{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;flex-direction:column;gap:20px;z-index:9}
+#win .big{background:var(--card);border-radius:30px;padding:20px 30px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="bar"></div>
+  <div class="card" id="stage"></div>
+</div>
+<button class="say" id="say" title="Послушать">🔊</button>
+<div id="win"><div class="big" id="winmsg">🎉</div><button class="btn" id="next">▶</button></div>
+
+<script>
+// colors used in lock levels
+var COL = {R:'#e53935', B:'#1e88e5', Y:'#fdd835', G:'#43a047'};
+var stage = document.getElementById('stage');
+var bar = document.getElementById('bar');
+var winEl = document.getElementById('win');
+var cur = -1;       // current level (-1 = intro)
+var lastText = '';  // text for the speaker button
+
+// speak a phrase in Russian if the device has a voice
+function say(t){
+  lastText = t;
+  try{ speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance(t); u.lang='ru-RU'; u.rate=.85; speechSynthesis.speak(u);}catch(e){}
+}
+document.getElementById('say').onclick = function(){ say(lastText); };
+
+// short sound effect
+function beep(ok){
+  try{
+    var a = new (window.AudioContext||window.webkitAudioContext)();
+    var notes = ok ? [523,659,784] : [200];
+    notes.forEach(function(f,i){
+      var o=a.createOscillator(), g=a.createGain();
+      o.frequency.value=f; o.connect(g); g.connect(a.destination);
+      g.gain.setValueAtTime(.15,a.currentTime+i*.12);
+      g.gain.exponentialRampToValueAtTime(.001,a.currentTime+i*.12+.2);
+      o.start(a.currentTime+i*.12); o.stop(a.currentTime+i*.12+.2);
+    });
+  }catch(e){}
+}
+function shake(node){ node.classList.remove('shake'); void node.offsetWidth; node.classList.add('shake'); beep(false); }
+
+function win(msg, cb){
+  beep(true);
+  document.getElementById('winmsg').textContent = msg || '🎉⭐🎉';
+  winEl.style.display = 'flex';
+  document.getElementById('next').onclick = function(){ winEl.style.display='none'; cb(); };
+}
+
+function progress(){
+  var s=''; for(var i=0;i<LEVELS.length;i++) s += '<span class="dot '+(i<=cur?'on':'')+'">🔍</span>';
+  bar.innerHTML = s;
+}
+
+/* ---------- Level 1: guess the shadow ---------- */
+function shadowLevel(){
+  var rounds = [
+    {a:'🐘', opts:['🐘','🦒','🐢']},
+    {a:'🦋', opts:['🐦','🦋','🐝']},
+    {a:'🚀', opts:['🚗','✈️','🚀']}
+  ], r = 0;
+  say('Чья это тень? Нажми на того, кто спрятался.');
+  function show(){
+    stage.innerHTML = '<div class="big shadow" style="font-size:clamp(6rem,30vw,11rem)">'+rounds[r].a+'</div><div class="row" id="o" style="margin-top:14px"></div>';
+    rounds[r].opts.forEach(function(e){
+      var b = document.createElement('button'); b.className='opt'; b.textContent=e;
+      b.onclick = function(){
+        if(e===rounds[r].a){
+          stage.firstChild.classList.remove('shadow'); beep(true);
+          setTimeout(function(){ r++; if(r<rounds.length) show(); else win('🐘🦋🚀 Умница!', nextLevel); },700);
+        } else shake(b);
+      };
+      document.getElementById('o').appendChild(b);
+    });
+  }
+  show();
+}
+
+/* ---------- Generic matching: tap left, then tap its pair ---------- */
+function matchLevel(pairs, voice, winMsg){
+  var left = pairs.slice(), right = pairs.slice().reverse(), sel = null, done = 0;
+  say(voice);
+  stage.innerHTML = '<div class="row" style="justify-content:space-around;align-items:flex-start"><div class="row" id="L" style="flex-direction:column"></div><div class="row" id="Rr" style="flex-direction:column"></div></div>';
+  function mk(p, side){
+    var b = document.createElement('button'); b.className='opt'; b.innerHTML = side==='l' ? p.l : p.r;
+    b.onclick = function(){
+      if(side==='l'){
+        if(sel) sel.node.classList.remove('sel');
+        sel = {p:p,node:b}; b.classList.add('sel'); return;
+      }
+      if(!sel){ shake(b); return; }
+      if(sel.p===p){
+        sel.node.classList.remove('sel'); sel.node.classList.add('done'); b.classList.add('done'); sel=null; beep(true); done++;
+        if(done===pairs.length) setTimeout(function(){ win(winMsg, nextLevel); },600);
+      } else shake(b);
+    };
+    document.getElementById(side==='l'?'L':'Rr').appendChild(b);
+  }
+  left.forEach(function(p){ mk(p,'l'); });
+  right.forEach(function(p){ mk(p,'r'); });
+}
+function animalsLevel(){
+  matchLevel([{l:'🐰',r:'🥕'},{l:'🐵',r:'🍌'},{l:'🐶',r:'🦴'}], 'Кто что любит? Нажми на зверя, потом на его еду.', '🐰🥕🐵🍌🐶🦴');
+}
+function chairsLevel(){
+  function chair(c){ return '<span class="circ" style="background:'+COL[c]+'"></span>🪑'; }
+  function mon(e,c){ return '<span style="border:6px solid '+COL[c]+';border-radius:50%;padding:0 6px;display:inline-block">'+e+'</span>'; }
+  matchLevel([
+    {l:mon('👾','R'),r:chair('R')},
+    {l:mon('👻','B'),r:chair('B')},
+    {l:mon('🤖','G'),r:chair('G')}
+  ], 'Монстрики хотят сесть. Каждому нужен стул его цвета!', '👾👻🤖 Довольны!');
+}
+
+/* ---------- Level 3: who is the thief (picture clues) ---------- */
+function sus(face,hat,gl){
+  return '<span class="sus"><span class="face">'+face+'</span>'+(hat?'<span class="hat">🎩</span>':'')+(gl?'<span class="gl">🕶️</span>':'')+'</span>';
+}
+function thiefLevel(){
+  var S = [
+    {f:'🐱',hat:1,gl:1},{f:'🐶',hat:0,gl:1},{f:'🐰',hat:1,gl:0},{f:'🐻',hat:0,gl:0}
+  ];
+  var rounds = [
+    {clue:'<span class="clue">🕶️ ✔</span> <span class="clue no">🎩</span>', ans:1},
+    {clue:'<span class="clue">🎩 ✔</span> <span class="clue no">🕶️</span>', ans:2},
+    {clue:'<span class="clue">🎩 ✔</span> <span class="clue">🕶️ ✔</span>', ans:0}
+  ], r = 0;
+  say('Кто украл конфеты? Посмотри на улики и найди вора!');
+  function show(){
+    stage.innerHTML = '<div style="font-size:3rem">🍬❓</div><div style="margin:10px 0">'+rounds[r].clue+'</div><div class="row" id="s" style="margin-top:30px"></div>';
+    S.forEach(function(p,i){
+      var b = document.createElement('button'); b.className='opt'; b.style.paddingTop='36px'; b.innerHTML = sus(p.f,p.hat,p.gl);
+      b.onclick = function(){
+        if(i===rounds[r].ans){ b.classList.add('done'); beep(true); setTimeout(function(){ r++; if(r<rounds.length) show(); else win('🕵️ Вор пойман!', nextLevel); },700); }
+        else shake(b);
+      };
+      document.getElementById('s').appendChild(b);
+    });
+  }
+  show();
+}
+
+/* ---------- Locks: guess the colors from clues ---------- */
+function lockLevel(code, clues, palette, voice, winMsg){
+  var cur_ = [], active = 0, n = code.length;
+  var marks = {ok:'✅', mv:'🔄', no:'❌'};
+  say(voice);
+  var h = '<div class="legend">✅ на месте &nbsp; 🔄 не на месте &nbsp; ❌ нет такого</div><div style="margin:8px 0">';
+  clues.forEach(function(c){
+    h += '<div>';
+    c.g.forEach(function(col,i){
+      h += '<span class="cl"><span class="circ" style="background:'+COL[col]+'"></span><div class="m">'+marks[c.m[i]]+'</div></span>';
+    });
+    h += '</div>';
+  });
+  h += '</div><div style="font-size:2.5rem">🔒</div><div id="sl"></div><div class="row" id="pal" style="margin:10px 0"></div><button class="btn" id="chk">🔓</button>';
+  stage.innerHTML = h;
+  function drawSlots(){
+    var s=''; for(var i=0;i<n;i++) s += '<span class="circ slot'+(i===active?' act':'')+'" data-i="'+i+'" style="'+(cur_[i]?'background:'+COL[cur_[i]]:'')+';margin:6px"></span>';
+    document.getElementById('sl').innerHTML = s;
+    Array.prototype.forEach.call(document.querySelectorAll('.slot'), function(el){
+      el.onclick = function(){ active = +el.getAttribute('data-i'); drawSlots(); };
+    });
+  }
+  palette.forEach(function(c){
+    var b = document.createElement('span'); b.className='circ'; b.style.background=COL[c]; b.style.cursor='pointer'; b.style.margin='6px';
+    b.onclick = function(){ cur_[active]=c; if(active<n-1) active++; drawSlots(); };
+    document.getElementById('pal').appendChild(b);
+  });
+  drawSlots();
+  document.getElementById('chk').onclick = function(){
+    var ok = code.every(function(c,i){ return cur_[i]===c; });
+    if(ok) win(winMsg, nextLevel); else shake(document.getElementById('sl'));
+  };
+}
+function lock1(){
+  // code: yellow, blue
+  lockLevel(['Y','B'], [
+    {g:['Y','R'], m:['ok','no']},
+    {g:['R','B'], m:['no','ok']}
+  ], ['R','B','Y'], 'Открой замок! Подсказки показывают, где какой цвет. Нажми на кружок, потом на цвет.', '🔓 Замок открыт!');
+}
+function lock2(){
+  // code: green, red, blue
+  lockLevel(['G','R','B'], [
+    {g:['R','Y','B'], m:['mv','no','ok']},
+    {g:['G','Y','R'], m:['ok','no','mv']},
+    {g:['B','G','Y'], m:['mv','mv','no']}
+  ], ['R','B','Y','G'], 'Сейф с тремя цветами! Подумай хорошенько.', '💰 Сейф открыт!');
+}
+
+/* ---------- Generic "pick the right one" rounds ---------- */
+function pickLevel(voice, rounds, winMsg){
+  var r = 0;
+  say(voice);
+  function show(){
+    stage.innerHTML = '<div class="clue" style="min-height:1.4em">'+rounds[r].top+'</div><div class="row" id="po" style="margin-top:14px"></div>';
+    rounds[r].opts.forEach(function(o){
+      var b = document.createElement('button'); b.className='opt'; b.innerHTML = o.h;
+      b.onclick = function(){
+        if(o.ok){
+          b.classList.add('done'); beep(true);
+          setTimeout(function(){ r++; if(r<rounds.length) show(); else win(winMsg, nextLevel); }, 700);
+        } else shake(b);
+      };
+      document.getElementById('po').appendChild(b);
+    });
+  }
+  show();
+}
+
+// odd one out: classification
+function oddLevel(){
+  pickLevel('Кто здесь лишний? Найди то, что не подходит к остальным.', [
+    {top:'🤔', opts:[{h:'🍎'},{h:'🍌'},{h:'🚗',ok:1},{h:'🍇'}]},
+    {top:'🤔', opts:[{h:'🐶'},{h:'🐱'},{h:'🌷',ok:1},{h:'🐰'}]},
+    {top:'🤔', opts:[{h:'👕'},{h:'🧦'},{h:'🧤'},{h:'🍕',ok:1}]}
+  ], '🤔➜💡 Верно!');
+}
+
+// pattern: continue the row
+function patternLevel(){
+  pickLevel('Какая картинка будет следующей? Продолжи ряд.', [
+    {top:'🔴🔵🔴🔵❓', opts:[{h:'🔴',ok:1},{h:'🔵'},{h:'🟡'}]},
+    {top:'🐱🐶🐱🐶🐱❓', opts:[{h:'🐱'},{h:'🐶',ok:1},{h:'🐰'}]},
+    {top:'⭐⭐🌙⭐⭐🌙⭐⭐❓', opts:[{h:'⭐'},{h:'🌙',ok:1},{h:'☀️'}]}
+  ], '🔴🔵🔴🔵 Ряд продолжен!');
+}
+
+// if-then rule: use the rule to get the answer
+function ruleLevel(){
+  var rule = '<div style="font-size:.5em;margin-bottom:6px">🌧️ ➜ ☂️ &nbsp; ☀️ ➜ 🕶️ &nbsp; ❄️ ➜ 🧤</div>';
+  var all = function(ok){ return [{h:'☂️',ok:ok==='r'},{h:'🕶️',ok:ok==='s'},{h:'🧤',ok:ok==='c'}]; };
+  pickLevel('Посмотри на правило сверху. Что нужно взять в такую погоду?', [
+    {top:rule+'🌧️ ➜ ❓', opts:all('r')},
+    {top:rule+'❄️ ➜ ❓', opts:all('c')},
+    {top:rule+'☀️ ➜ ❓', opts:all('s')}
+  ], '☂️🕶️🧤 Всё верно!');
+}
+
+// elimination: who wears which hat
+function hatsLevel(){
+  var A = ['🐱','🐶','🐰'], T = ['Y','B','R'], as = [], sel = 0;
+  var clues = [[0,'R'],[0,'B'],[1,'R']];  // animal index, color it does NOT wear
+  say('Три друга выбирают шляпы. Зачёркнутая шляпа значит: эта шляпа не его. Подумай, кому какая!');
+  var h = '<div style="margin-bottom:10px">';
+  clues.forEach(function(c){
+    h += '<div class="clue">'+A[c[0]]+' ➜ <span class="no"><span class="circ" style="background:'+COL[c[1]]+'"></span></span></div>';
+  });
+  h += '</div><div class="row" id="an"></div><div class="row" id="pl" style="margin:10px 0"></div><button class="btn" id="ck">🔓</button>';
+  stage.innerHTML = h;
+  function draw(){
+    var s = '';
+    A.forEach(function(a,i){
+      s += '<button class="opt'+(i===sel?' sel':'')+'" data-i="'+i+'">'+a+'<br><span class="circ" style="background:'+(as[i]?COL[as[i]]:'#eee')+'"></span></button>';
+    });
+    document.getElementById('an').innerHTML = s;
+    Array.prototype.forEach.call(document.querySelectorAll('#an .opt'), function(el){
+      el.onclick = function(){ sel = +el.getAttribute('data-i'); draw(); };
+    });
+  }
+  ['R','B','Y'].forEach(function(c){
+    var b = document.createElement('span'); b.className='circ'; b.style.background=COL[c]; b.style.cursor='pointer'; b.style.margin='6px';
+    b.onclick = function(){ as[sel]=c; draw(); };
+    document.getElementById('pl').appendChild(b);
+  });
+  draw();
+  document.getElementById('ck').onclick = function(){
+    var ok = T.every(function(c,i){ return as[i]===c; });
+    if(ok) win('🐱🐶🐰🎩 Все в шляпах!', nextLevel); else shake(document.getElementById('an'));
+  };
+}
+
+/* ---------- Flow ---------- */
+/* ---------- Maze with footprints: tap a neighbor cell to step ---------- */
+// S = start, E = sweets, # = tree (wall). Tap the previous cell to step back.
+function mazeLevel(grid, voice, winMsg){
+  var rows = grid.length, cols = grid[0].length, path = [];
+  for(var r=0;r<rows;r++) for(var c=0;c<cols;c++) if(grid[r][c]==='S') path=[[r,c]];
+  say(voice);
+  function idxOf(r,c){ for(var i=0;i<path.length;i++) if(path[i][0]===r&&path[i][1]===c) return i; return -1; }
+  function draw(){
+    var h = '<div class="mz" style="grid-template-columns:repeat('+cols+',clamp(44px,12vw,70px))">';
+    for(var r=0;r<rows;r++) for(var c=0;c<cols;c++){
+      var ch = grid[r][c], inner = '', cls = 'mc', i = idxOf(r,c);
+      if(ch==='#'){ inner='🌳'; cls+=' w'; }
+      else if(ch==='E') inner = (i>-1) ? '🕵️' : '🍬';
+      else if(i>-1) inner = (i===path.length-1) ? '🕵️' : '🐾';
+      h += '<div class="'+cls+'" data-r="'+r+'" data-c="'+c+'">'+inner+'</div>';
+    }
+    stage.innerHTML = h + '</div>';
+    Array.prototype.forEach.call(document.querySelectorAll('.mc'), function(el){
+      el.onclick = function(){ step(+el.getAttribute('data-r'), +el.getAttribute('data-c'), el); };
+    });
+  }
+  function step(r,c,el){
+    if(grid[r][c]==='#') return shake(el);
+    var last = path[path.length-1];
+    if(Math.abs(last[0]-r)+Math.abs(last[1]-c)!==1) return shake(el);
+    var i = idxOf(r,c);
+    if(i>-1){ if(i===path.length-2) path.pop(); else return shake(el); }
+    else path.push([r,c]);
+    draw();
+    if(grid[r][c]==='E') setTimeout(function(){ win(winMsg, nextLevel); }, 500);
+  }
+  draw();
+}
+function mazeEasy(){
+  mazeLevel(['S.#..','#.#.#','.....','.###E'], 'Следы ведут к конфетам! Нажимай на соседние клетки и веди сыщика. Деревья обходи.', '🐾🍬 Конфеты найдены!');
+}
+function mazeHard(){
+  mazeLevel(['S..#..','##.#.#','......','.####.','...#..','##...E'], 'Помоги сыщику дойти до конфет по следам. Если зашёл в тупик, нажми на клетку позади, чтобы вернуться.', '🐾🍬 Конфеты найдены!');
+}
+
+/* ---------- Harder mode: patterns, sums, picture equations ---------- */
+function patternHard(){
+  pickLevel('Какое число или картинка будет следующей? Продолжи ряд.', [
+    {top:'2 4 6 8 ❓', opts:[{h:'9'},{h:'10',ok:1},{h:'12'}]},
+    {top:'🍎🍌🍌🍎🍌🍌🍎❓', opts:[{h:'🍎'},{h:'🍌',ok:1},{h:'🍇'}]},
+    {top:'10 8 6 4 ❓', opts:[{h:'3'},{h:'2',ok:1},{h:'1'}]}
+  ], '🔢 Ряд продолжен!');
+}
+function sumsLevel(){
+  pickLevel('Реши примеры по картинкам. Сколько получится?', [
+    {top:'🍎🍎🍎 + 🍎🍎 = ❓', opts:[{h:'4'},{h:'5',ok:1},{h:'6'}]},
+    {top:'🐟🐟🐟🐟🐟🐟 − 🐟🐟 = ❓', opts:[{h:'3'},{h:'4',ok:1},{h:'8'}]},
+    {top:'🍬🍬🍬 + ❓ = 7', opts:[{h:'3'},{h:'4',ok:1},{h:'5'}]}
+  ], '➕➖ Все примеры решены!');
+}
+function eqLevel(){
+  pickLevel('Это загадки-уравнения. Одинаковые картинки это одинаковые числа. Найди, чему равна картинка!', [
+    {top:'🍎 + 🍎 = 6<br>🍎 = ❓', opts:[{h:'2'},{h:'3',ok:1},{h:'4'}]},
+    {top:'🍎 = 4<br>🍎 + 🍌 = 7<br>🍌 = ❓', opts:[{h:'2'},{h:'3',ok:1},{h:'4'}]},
+    {top:'🍎 + 🍎 + 🍎 = 9<br>🍎 + 🍌 = 7<br>🍌 = ❓', opts:[{h:'3'},{h:'4',ok:1},{h:'5'}]}
+  ], '🍎🍌 Загадки разгаданы!');
+}
+
+/* two modes: easy for little ones, harder with numbers */
+var EASY = [shadowLevel, oddLevel, animalsLevel, patternLevel, mazeEasy, thiefLevel, ruleLevel, chairsLevel, hatsLevel, lock1, lock2];
+var HARD = [mazeHard, patternHard, sumsLevel, thiefLevel, hatsLevel, eqLevel, lock1, lock2];
+var LEVELS = EASY;
+
+function intro(){
+  cur = -1; LEVELS = []; progress();
+  say('Привет, сыщик! Пропали конфеты! Помоги найти вора. Выбери игру: птенчик это лёгкая, сова это посложнее.');
+  stage.innerHTML = '<div class="big">🕵️🍬❓</div><p style="font-size:1.6rem">Пропали конфеты!</p><div class="row"><button class="btn" id="easy">🐣 Лёгкий</button><button class="btn" id="hard">🦉 Посложнее</button></div>';
+  document.getElementById('easy').onclick = function(){ LEVELS = EASY; nextLevel(); };
+  document.getElementById('hard').onclick = function(){ LEVELS = HARD; nextLevel(); };
+}
+function nextLevel(){
+  cur++;
+  if(cur>=LEVELS.length){ finish(); return; }
+  progress(); LEVELS[cur]();
+}
+function finish(){
+  cur = LEVELS.length; progress(); beep(true);
+  say('Дело закрыто! Ты настоящий сыщик!');
+  stage.innerHTML = '<div class="big">🏆🕵️🎉</div><p style="font-size:2rem">ДЕЛО ЗАКРЫТО!</p><div class="big">🍬🍬🍬</div><button class="btn" id="again">🔁</button>';
+  document.getElementById('again').onclick = intro;
+}
+intro();
+</script>
+</body>
+</html>
