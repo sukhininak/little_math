@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Подготовка к зачёту — комбинаторика</title>
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#20263a;--muted:#667085;--accent:#5b63d3;--accent2:#eceeff;--good:#16845b;--bad:#c2414b;--line:#e4e7ef}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+header{background:linear-gradient(125deg,#454db8,#8188ec);color:white;padding:38px 20px 34px}.wrap{max-width:900px;margin:auto;padding:0 18px}
+h1{font-size:clamp(27px,5vw,40px);line-height:1.15;margin:0 0 10px}header p{margin:0;color:#eef0ff;max-width:680px}
+main{padding:26px 0 60px}.toolbar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:18px}
+.progressbox{flex:1;min-width:210px;color:var(--muted);font-size:14px}.track{height:8px;background:#e3e5f2;border-radius:20px;overflow:hidden;margin-top:7px}.fill{height:100%;width:0;background:var(--accent);transition:width .25s}
+button{border:0;border-radius:11px;padding:11px 16px;font:inherit;font-weight:650;cursor:pointer;background:var(--accent);color:white;transition:.15s}button:hover{filter:brightness(.95);transform:translateY(-1px)}button.secondary{background:var(--accent2);color:#4249a8}button.ghost{background:white;color:var(--ink);border:1px solid var(--line)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:17px;padding:22px;margin:14px 0;box-shadow:0 4px 18px #252b5010}
+.qtop{display:flex;align-items:center;gap:10px;margin-bottom:10px}.num{width:34px;height:34px;border-radius:10px;background:var(--accent2);color:#454db8;display:grid;place-items:center;font-weight:800}.points{margin-left:auto;color:var(--muted);font-size:13px}
+h2{font-size:19px;margin:0}.question{margin:8px 0 16px}.answerrow{display:flex;gap:10px;flex-wrap:wrap}.answerrow input{flex:1;min-width:180px;padding:12px 13px;border:1px solid #cfd3e1;border-radius:10px;font:inherit;outline:none}.answerrow input:focus{border-color:var(--accent);box-shadow:0 0 0 3px #5b63d322}
+.feedback{margin-top:12px;padding:12px 14px;border-radius:10px;display:none}.feedback.show{display:block}.feedback.good{background:#e8f6ef;color:#116344}.feedback.bad{background:#fff0f0;color:#9e3038}.explain{margin-top:8px;color:#465064;font-size:14px}
+.bottom{display:flex;gap:10px;flex-wrap:wrap;margin:22px 0}.result{display:none;margin-top:20px;padding:22px;border-radius:16px;background:#eef0ff;border:1px solid #d9dcff}.result.show{display:block}.result strong{font-size:26px;color:#454db8}
+.note{font-size:13px;color:var(--muted);margin-top:18px}
+@media(max-width:560px){.card{padding:17px}.answerrow button{width:100%}.toolbar{align-items:stretch}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>Тренажёр по комбинаторике</h1>
+<p>Повтори перестановки, размещения и правило умножения. Реши задания, проверь ответы и прочитай разбор.</p>
+</div></header>
+<main class="wrap">
+<div class="toolbar">
+  <div class="progressbox"><span id="progressText">Верно решено: 0 из 5</span><div class="track"><div class="fill" id="progressFill"></div></div></div>
+  <button class="secondary" onclick="showAll()">Показать все решения</button>
+</div>
+<section id="tasks"></section>
+<div class="bottom">
+<button onclick="checkAll()">Подвести итог</button>
+<button class="ghost" onclick="resetAll()">Начать заново</button>
+</div>
+<div class="result" id="result" aria-live="polite"></div>
+<p class="note">Вводи ответ числом. Обрати внимание: важно определить, различаются ли объекты, можно ли повторять выбор и имеет ли значение порядок.</p>
+</main>
+<script>
+const tasks = [
+ {title:"Пароль-анаграмма", text:"Лена сказала Васе, что пароль от её компьютера — это анаграмма слова «котик» (произвольная перестановка букв). Сколько вариантов в худшем случае придётся перебрать Васе?", answer:60, explain:"В слове «котик» 5 букв, но буква «к» повторяется дважды. Если считать все буквы различными, получим 5! перестановок, однако перестановки двух одинаковых букв «к» не создают нового слова. Поэтому делим на 2!: 5! / 2! = 120 / 2 = 60."},
+ {title:"Раскраска букв", text:"Сколько существует вариантов раскрасить буквы слова «котик» в 3 различных цвета, не меняя порядка букв?", answer:243, explain:"Есть 5 позиций — по одной на каждую букву. Для каждой позиции независимо выбирается один из 3 цветов. Повторять цвета можно, порядок букв фиксирован. По правилу умножения: 3 · 3 · 3 · 3 · 3 = 3⁵ = 243."},
+ {title:"Зелье Екатерины Анатольевны", text:"Екатерина Анатольевна хочет приготовить зелье. Для этого она припасла пять разных ингредиентов: корень дурман-травы, печень жутконоса, колючку Спайка, толчёные зубы неополитанского хомячка и волос своего злейшего врага. Разный порядок добавления ингредиентов даёт различные зелья. Сколько вариантов зелий она может приготовить, если использует все припасы?", answer:120, explain:"Нужно расположить 5 разных ингредиентов в определённом порядке. На первое место можно выбрать любой из 5 ингредиентов, на второе — один из 4 оставшихся и так далее. Получаем 5 · 4 · 3 · 2 · 1 = 5! = 120."},
+ {title:"Оценки в классе", text:"Ксения Сергеевна решила поставить на уроке четыре разные оценки: 2, 3, 4 и 5. В классе пять учеников. Сколькими способами она может это сделать, если одному ученику можно поставить только одну из этих оценок?", answer:120, explain:"Места — четыре оценки, элементы — пять учеников. Для оценки «2» есть 5 вариантов ученика; после этого для оценки «3» остаётся 4 ученика, для «4» — 3, для «5» — 2. Одного ученика нельзя выбрать повторно, а оценки различны и распределяются по порядку. Получаем 5 · 4 · 3 · 2 = 120."},
+ {title:"Выбор актёров", text:"Сколько существует вариантов выбрать несколько актёров из семи на роль в спектакле? Можно вовсе никого не выбирать.", answer:128, explain:"Для каждого из 7 актёров есть 2 возможности: взять его или не брать. Выбор каждого актёра независим от остальных. Поэтому всего 2⁷ = 128 вариантов. В это число входит и вариант, когда не выбран никто."}
+];
+const tasksEl=document.getElementById('tasks');
+tasks.forEach((t,i)=>{
+ const el=document.createElement('article');el.className='card';el.id='task'+i;
+ el.innerHTML=`<div class="qtop"><div class="num">${i+1}</div><h2>${t.title}</h2><span class="points">1 балл</span></div>
+ <div class="question">${t.text}</div>
+ <div class="answerrow"><input id="answer${i}" type="number" inputmode="numeric" placeholder="Твой ответ" aria-label="Ответ на задачу ${i+1}"><button onclick="check(${i})">Проверить</button></div>
+ <div class="feedback" id="feedback${i}" aria-live="polite"></div>`;
+ tasksEl.appendChild(el);
+});
+function check(i){
+ const val=document.getElementById('answer'+i).value.trim(), box=document.getElementById('feedback'+i), t=tasks[i];
+ box.className='feedback show';
+ if(val===''){box.classList.add('bad');box.innerHTML='Введи ответ числом.';return}
+ if(Number(val)===t.answer){box.classList.add('good');box.innerHTML='<b>Верно!</b> Ответ: '+t.answer+'.';}
+ else{box.classList.add('bad');box.innerHTML='<b>Пока неверно.</b> Попробуй ещё раз.';}
+ updateProgress();
+}
+function updateProgress(){
+ let done=0;tasks.forEach((t,i)=>{const f=document.getElementById('feedback'+i);if(f.classList.contains('good'))done++});
+ document.getElementById('progressText').textContent=`Верно решено: ${done} из ${tasks.length}`;
+ document.getElementById('progressFill').style.width=(done/tasks.length*100)+'%';
+}
+function checkAll(){tasks.forEach((_,i)=>check(i));const done=tasks.filter((t,i)=>Number(document.getElementById('answer'+i).value)===t.answer).length;const r=document.getElementById('result');r.className='result show';r.innerHTML=`<strong>${done} / ${tasks.length}</strong><h2>Твой результат</h2><p>${done===tasks.length?'Отлично! Все ответы верны.': 'Посмотри разборы и попробуй исправить ошибки.'}</p>`;r.scrollIntoView({behavior:'smooth',block:'center'});}
+function showAll(){tasks.forEach((t,i)=>{const b=document.getElementById('feedback'+i);b.className='feedback show good';b.innerHTML=`<b>Ответ: ${t.answer}.</b><div class="explain">${t.explain}</div>`;});updateProgress();}
+function resetAll(){tasks.forEach((_,i)=>{document.getElementById('answer'+i).value='';const b=document.getElementById('feedback'+i);b.className='feedback';b.innerHTML='';});document.getElementById('result').className='result';updateProgress();window.scrollTo({top:0,behavior:'smooth'});}
+</script>
+</body></html>
