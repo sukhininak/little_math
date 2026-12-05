@@ -41,10 +41,26 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family
 .legend{font-size:clamp(1.2rem,5vw,1.8rem)}
 #win{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;flex-direction:column;gap:20px;z-index:9}
 #win .big{background:var(--card);border-radius:30px;padding:20px 30px}
+/* ---- detective night-city theme ---- */
+:root,:root:not([data-theme="light"]){--bg:#1d2b53;--card:#fff3d6;--ink:#3b2f2f}
+html,body{background-color:#1d2b53;background-image:radial-gradient(circle at 15% 10%,rgba(255,255,255,.8) 0 2px,transparent 3px),radial-gradient(circle at 82% 18%,rgba(255,255,255,.8) 0 2px,transparent 3px),radial-gradient(circle at 58% 6%,rgba(255,255,255,.7) 0 1.5px,transparent 2px),linear-gradient(#1d2b53,#3a2f6b 60%,#6b3f6e);background-attachment:fixed;color:#fff4d6}
+body::after{content:"🏙️🌆🏘️🏙️🌆🏘️🏙️";position:fixed;left:0;right:0;bottom:0;text-align:center;font-size:3rem;opacity:.22;pointer-events:none;white-space:nowrap;overflow:hidden}
+#app{position:relative;z-index:1}
+#agency{font-size:clamp(1.1rem,4.5vw,1.6rem);color:#ffd54f;text-align:center;margin-top:4px;letter-spacing:.5px}
+.card{background:var(--card);color:#3b2f2f;border:4px solid #c8a46a;box-shadow:0 6px 0 rgba(0,0,0,.35),inset 0 0 0 4px #fff3d6,inset 0 0 0 6px #e3c88f}
+.btn{background:#8d3b1f}
+.opt{border-color:#e3c88f;color:#3b2f2f}
+.stamp{display:inline-block;border:4px solid #c62828;color:#c62828;border-radius:10px;padding:2px 14px;font-weight:bold;transform:rotate(-6deg);font-size:1.4rem;margin-bottom:8px;letter-spacing:2px}
+.tale{font-size:clamp(1.2rem,5vw,1.8rem);margin:8px 0}
+.prop{font-size:clamp(3.2rem,15vw,5.5rem);background:#fff;border:4px dashed #c8a46a;border-radius:24px;padding:6px 16px;cursor:pointer;position:relative;color:#3b2f2f}
+.prop small{display:block;font-size:1rem}
+.prop.got{border:4px solid #43a047;background:#e8f5e9}
+.prop.got::after{content:"✅";position:absolute;right:-6px;top:-12px;font-size:2rem}
 </style>
 </head>
 <body>
 <div id="app">
+  <div id="agency">🌙 Детективное агентство «Лупа» 🔍</div>
   <div id="bar"></div>
   <div class="card" id="stage"></div>
 </div>
@@ -385,20 +401,73 @@ var LEVELS = EASY;
 
 function intro(){
   cur = -1; LEVELS = []; progress();
-  say('Привет, сыщик! Пропали конфеты! Помоги найти вора. Выбери игру: птенчик это лёгкая, сова это посложнее.');
-  stage.innerHTML = '<div class="big">🕵️🍬❓</div><p style="font-size:1.6rem">Пропали конфеты!</p><div class="row"><button class="btn" id="easy">🐣 Лёгкий</button><button class="btn" id="hard">🦉 Посложнее</button></div>';
+  var t = 'Срочное дело! Этой ночью из кондитерской пропали все конфеты. Только настоящий сыщик сможет найти вора!';
+  say(t);
+  stage.innerHTML = '<div class="stamp">ДЕЛО №1</div><div class="big">🏪🍬❓</div><p class="tale">'+t+'</p><button class="btn" id="go">🕵️ Взять дело</button>';
+  document.getElementById('go').onclick = props;
+}
+
+// real-life ritual: kids put on / pick up their props and tap each one
+function props(){
+  var P = [['🎩','шляпа'],['👓','очки'],['🔍','лупа'],['📓','блокнот']], got = 0;
+  var t = 'Сыщику нужно снаряжение! Надень шляпу и очки, возьми лупу и блокнот. Нажимай на каждый предмет, когда он у тебя в руках.';
+  say(t);
+  stage.innerHTML = '<div class="stamp">СНАРЯЖЕНИЕ</div><p class="tale">'+t+'</p><div class="row" id="pp"></div><div style="margin-top:16px;min-height:80px" id="pb"></div>';
+  P.forEach(function(p){
+    var b = document.createElement('button'); b.className='prop'; b.innerHTML = p[0]+'<small>'+p[1]+'</small>';
+    b.onclick = function(){
+      if(b.classList.contains('got')) return;
+      b.classList.add('got'); got++; beep(true);
+      if(got===P.length){
+        say('Ты готов! Идём на поиски!');
+        document.getElementById('pb').innerHTML = '<button class="btn" id="rd">▶ Я готов!</button>';
+        document.getElementById('rd').onclick = modeSelect;
+      }
+    };
+    document.getElementById('pp').appendChild(b);
+  });
+}
+
+function modeSelect(){
+  say('Выбери игру: птенчик это лёгкая, сова это посложнее.');
+  stage.innerHTML = '<div class="stamp">ВЫБЕРИ ДЕЛО</div><div class="big">🕵️</div><div class="row"><button class="btn" id="easy">🐣 Лёгкий</button><button class="btn" id="hard">🦉 Посложнее</button></div>';
   document.getElementById('easy').onclick = function(){ LEVELS = EASY; nextLevel(); };
   document.getElementById('hard').onclick = function(){ LEVELS = HARD; nextLevel(); };
 }
 function nextLevel(){
   cur++;
   if(cur>=LEVELS.length){ finish(); return; }
-  progress(); LEVELS[cur]();
+  progress();
+  var fn = LEVELS[cur], s = STORY[fn.name];
+  if(!s){ fn(); return; }
+  say(s[1]);
+  stage.innerHTML = '<div class="stamp">УЛИКА №'+(cur+1)+'</div><div class="big">'+s[0]+'</div><p class="tale">'+s[1]+'</p><div class="big">'+s[2]+'</div><button class="btn" id="st">▶</button>';
+  document.getElementById('st').onclick = fn;
 }
+
+// short story scene before each task: [scene, text, prop to hold]
+var STORY = {
+  shadowLevel:  ['🌙🏪','Ночью у кондитерской мелькнули тени. Достань лупу и узнай, чьи они!','🔍'],
+  oddLevel:     ['🏪🔎','Вор оставил вещи, которые не подходят к магазину. Найди лишнее!','🔍'],
+  animalsLevel: ['🐾🥕','Сыщик должен знать, кто что любит. Вор мог оставить любимую еду.','📓'],
+  patternLevel: ['👣👣👣','Вор оставил следы-узор. Продолжи ряд и запиши в блокнот!','📓'],
+  patternHard:  ['👣👣👣','Вор оставил следы-узор из чисел и картинок. Продолжи ряд и запиши в блокнот!','📓'],
+  mazeEasy:     ['🌳🐾🌳','Следы ведут через тёмный лес. Иди по следам к конфетам!','🔍'],
+  mazeHard:     ['🌳🐾🌳','Следы ведут через тёмный лес. Не зайди в тупик!','🔍'],
+  thiefLevel:   ['👥🎩👥','Подозреваемые выстроились в ряд. Сравни подсказки и найди вора!','👓'],
+  ruleLevel:    ['🌦️📜','Сыщик знает правила. Что взять с собой в такую погоду?','📓'],
+  chairsLevel:  ['🪑👾🪑','Свидетели-монстрики хотят дать показания. Рассади их по местам!','🎩'],
+  hatsLevel:    ['🎩🎩🎩','Три друга выбирают шляпы. Подумай, кому какая достанется.','🎩'],
+  sumsLevel:    ['✉️🧮','Вор оставил записку с примерами. Реши их!','📓'],
+  eqLevel:      ['🔐🍎🍌','Секретный шифр вора: картинки вместо чисел. Разгадай шифр!','📓'],
+  lock1:        ['🔒🍬','Вор спрятал конфеты за замком! Подсказки покажут нужные цвета.','🔍'],
+  lock2:        ['🔐💰🍬','Это главный сейф с конфетами! Подумай хорошенько.','👓']
+};
 function finish(){
   cur = LEVELS.length; progress(); beep(true);
-  say('Дело закрыто! Ты настоящий сыщик!');
-  stage.innerHTML = '<div class="big">🏆🕵️🎉</div><p style="font-size:2rem">ДЕЛО ЗАКРЫТО!</p><div class="big">🍬🍬🍬</div><button class="btn" id="again">🔁</button>';
+  var t = 'Вор найден! Это медвежонок! Он очень любил конфеты. Он извинился и всё вернул. Дело закрыто! Ты настоящий сыщик!';
+  say(t);
+  stage.innerHTML = '<div class="big">🐻🍬🙏</div><p class="tale">'+t+'</p><div class="stamp">ДЕЛО ЗАКРЫТО</div><div class="big">🏆🕵️🎉</div><p class="tale">Сыщик получает значок!</p><button class="btn" id="again">🔁</button>';
   document.getElementById('again').onclick = intro;
 }
 intro();
